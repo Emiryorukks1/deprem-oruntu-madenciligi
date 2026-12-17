@@ -19,6 +19,9 @@
 """
 from __future__ import annotations
 
+from pathlib import Path
+
+import joblib
 import numpy as np
 import pandas as pd
 from sklearn.dummy import DummyClassifier
@@ -228,10 +231,56 @@ def train_and_evaluate(ds: pd.DataFrame, seed: int = 42) -> dict:
         positive_rate=round(float(ds["target"].mean()), 3),
         test_period=f"{test_df['time'].min():%Y-%m-%d} – {test_df['time'].max():%Y-%m-%d}",
         best_model=best_name,
+        best_model_obj=best_model,
+        feature_medians=X_tr.median().to_dict(),
         results=res_df,
         importance=imp_df,
         curves=curves,
     )
+
+
+def save_model_bundle(ml_out: dict, path: Path) -> Path:
+    """En iyi modeli, öznitelik medyanlarını ve test metriklerini diske kaydeder."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    best_row = ml_out["results"].loc[ml_out["results"]["model"] == ml_out["best_model"]].iloc[0]
+    bundle = dict(
+        model=ml_out["best_model_obj"],
+        model_name=ml_out["best_model"],
+        features=list(FEATURE_COLS),
+        medians=ml_out["feature_medians"],
+        positive_rate=ml_out["positive_rate"],
+        test_roc_auc=float(best_row["test_roc_auc"]),
+        test_pr_auc=float(best_row["test_pr_auc"]),
+    )
+    joblib.dump(bundle, path)
+    return path
+
+
+def load_model_bundle(path: Path) -> dict:
+    return joblib.load(path)
+
+
+def predict_aftershock_risk(bundle: dict, inputs: dict) -> dict:
+    """Tek bir ana şok senaryosu için 30 günlük M≥4.3 artçı olasılığı ve özellik katkıları."""
+    feats = bundle["features"]
+    medians = bundle["medians"]
+    model = bundle["model"]
+
+    row = {f: float(inputs.get(f, medians[f])) for f in feats}
+    X = pd.DataFrame([row], columns=feats)
+    prob = float(model.predict_proba(X)[0, 1])
+
+    # Her özelliğin bu senaryodaki marjinal katkısı (medyana çekildiğindeki olasılık farkı)
+    contribs = []
+    for f in feats:
+        X_alt = X.copy()
+        X_alt[f] = medians[f]
+        p_alt = float(model.predict_proba(X_alt)[0, 1])
+        contribs.append(dict(feature=f, value=row[f], median=medians[f], delta_prob=prob - p_alt))
+    contrib_df = pd.DataFrame(contribs).sort_values("delta_prob", key=np.abs, ascending=False).reset_index(drop=True)
+
+    tier = "Yüksek" if prob >= 0.55 else ("Orta" if prob >= 0.25 else "Düşük")
+    return dict(probability=prob, risk_tier=tier, contributions=contrib_df)
 
 
 def detect_weekly_anomalies(df: pd.DataFrame, min_mag: float = 4.3,

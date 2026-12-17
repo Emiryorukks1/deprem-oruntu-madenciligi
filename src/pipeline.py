@@ -165,6 +165,7 @@ def run() -> dict:
     (C.PROCESSED_DIR / "ml_egriler.json").write_text(
         json.dumps(ml_out["curves"], indent=2), encoding="utf-8"
     )
+    M.save_model_bundle(ml_out, C.AFTERSHOCK_MODEL_FILE)
     weekly_anom.to_csv(C.PROCESSED_DIR / "haftalik_anomaliler.csv", index=False)
     V.folium_time_map(df)
     V.folium_heat_zone_map(df, zs)

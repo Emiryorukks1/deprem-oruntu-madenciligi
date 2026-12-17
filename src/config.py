@@ -12,6 +12,7 @@ EXTERNAL_DIR = DATA_DIR / "external"
 REPORTS_DIR = ROOT / "reports"
 FIGURES_DIR = REPORTS_DIR / "figures"
 MAPS_DIR = REPORTS_DIR / "maps"
+MODELS_DIR = ROOT / "models"
 
 RAW_CATALOG = RAW_DIR / "usgs_turkiye_katalog.csv"
 PROCESSED_CATALOG = PROCESSED_DIR / "katalog_islenmis.csv"
@@ -21,8 +22,9 @@ RULES_FILE = PROCESSED_DIR / "birliktelik_kurallari.csv"
 SUMMARY_FILE = PROCESSED_DIR / "ozet_metrikler.json"
 COUNTRIES_FILE = EXTERNAL_DIR / "ulkeler.geojson"
 FAULTS_FILE = EXTERNAL_DIR / "aktif_faylar.geojson"
+AFTERSHOCK_MODEL_FILE = MODELS_DIR / "aftershock_risk_model.joblib"
 
-for _d in (RAW_DIR, PROCESSED_DIR, EXTERNAL_DIR, FIGURES_DIR, MAPS_DIR):
+for _d in (RAW_DIR, PROCESSED_DIR, EXTERNAL_DIR, FIGURES_DIR, MAPS_DIR, MODELS_DIR):
     _d.mkdir(parents=True, exist_ok=True)
 
 # --------------------------------------------------------------------------

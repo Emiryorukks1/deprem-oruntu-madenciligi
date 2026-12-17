@@ -17,6 +17,8 @@ import streamlit as st
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from src import config as C  # noqa: E402
+from src import live_feed as LF  # noqa: E402
+from src import modeling as M  # noqa: E402
 from src import seismology as S  # noqa: E402
 
 st.set_page_config(page_title="Türkiye Deprem Örüntü Madenciliği", page_icon="🌍", layout="wide")
@@ -83,7 +85,8 @@ k[3].metric("Artçı/öncü oranı", f"%{100 * (f['event_role'].isin(['Artçı',
 k[4].metric("Faya ≤10 km", f"%{100 * (f['fault_dist_km'] <= 10).mean():.0f}" if len(f) else "-")
 
 tabs = st.tabs(["🗺️ Harita", "📈 Gutenberg-Richter", "🔁 Artçı Tahmini (Omori)",
-                "🧩 Deprem Sekansları", "🔗 Zon İlişkileri", "🤖 ML & Doğrulama", "📊 Keşifsel Analiz"])
+                "🧩 Deprem Sekansları", "🔗 Zon İlişkileri", "🤖 ML & Doğrulama",
+                "🎯 Artçı Riski Hesaplayıcı", "🔴 Canlı Depremler", "📊 Keşifsel Analiz"])
 
 # --------------------------------------------------------------------------
 # 1) Harita
@@ -284,9 +287,90 @@ with tabs[5]:
         st.plotly_chart(fig, width="stretch")
 
 # --------------------------------------------------------------------------
-# 7) Keşifsel analiz
+# 7) Artçı Riski Hesaplayıcı (Canlı ML Tahmini)
 # --------------------------------------------------------------------------
 with tabs[6]:
+    st.markdown("**İnteraktif 30 Günlük Büyük Artçı Riski Hesaplayıcı:** Eğitilmiş model (`Extra Trees`) ile "
+                "bir ana şokun ardından ilk 24 saatteki gözlemleri girerek önümüzdeki 1–30 günde "
+                "**M ≥ 4.3 artçı olma olasılığını** ve her özniteliğin skora katkısını inceleyin.")
+    if not C.AFTERSHOCK_MODEL_FILE.exists():
+        st.warning("Kayıtlı model bulunamadı. Önce `python -m src.pipeline` çalıştırın.")
+    else:
+        bundle = M.load_model_bundle(C.AFTERSHOCK_MODEL_FILE)
+        med = bundle["medians"]
+        c1, c2, c3 = st.columns(3)
+        main_mag = c1.slider("Ana şok büyüklüğü (M)", 4.3, 8.0, 5.8, 0.1)
+        depth = c1.slider("Derinlik (km)", 1.0, 120.0, float(round(med["depth"], 1)), 1.0)
+        fault_dist = c1.slider("En yakın aktif faya uzaklık (km)", 0.0, 100.0, float(round(med["fault_dist_km"], 1)), 1.0)
+
+        lat = c2.slider("Enlem (°K)", 34.0, 43.0, 38.5, 0.1)
+        lon = c2.slider("Boylam (°D)", 25.0, 45.0, 35.0, 0.1)
+        local_1y = c2.slider("Son 1 yılda 100 km içinde M≥4.3 sayısı", 0, 50, int(med["local_rate_1y"]))
+
+        n_24h = c3.slider("İlk 24 saatte M≥4.3 artçı sayısı", 0, 40, 2)
+        max_24h = c3.slider("İlk 24 saatte en büyük artçı (M)", 0.0, 7.5, 4.7 if n_24h > 0 else 0.0, 0.1)
+        n_fore = c3.slider("Son 7 gündeki öncü (M≥4.3) sayısı", 0, 15, 0)
+
+        e_24h_log = float(np.log10(max(n_24h, 1) * (10 ** (1.5 * max_24h + 4.8)) + 1.0)) if n_24h > 0 and max_24h > 0 else 0.0
+        out = M.predict_aftershock_risk(bundle, dict(
+            main_mag=main_mag, depth=depth, fault_dist_km=fault_dist,
+            latitude=lat, longitude=lon, n_after_24h=n_24h, max_after_24h=max_24h,
+            energy_24h_log=e_24h_log, n_fore_7d=n_fore, local_rate_1y=local_1y,
+        ))
+        r1, r2 = st.columns([1, 2])
+        r1.metric("30 Günlük M≥4.3 Artçı Olasılığı", f"%{100 * out['probability']:.1f}")
+        r1.metric("Risk Seviyesi", out["risk_tier"])
+        r1.caption(f"Model: {bundle['model_name']} · Test ROC-AUC: {bundle['test_roc_auc']:.3f} · PR-AUC: {bundle['test_pr_auc']:.3f}")
+
+        cdf = out["contributions"].head(8).sort_values("delta_prob")
+        cdf["yön"] = np.where(cdf["delta_prob"] >= 0, "Riski artırır", "Riski azaltır")
+        fig = px.bar(cdf, x="delta_prob", y="feature", color="yön", orientation="h",
+                     color_discrete_map={"Riski artırır": "#c0392b", "Riski azaltır": "#16a085"},
+                     title="Özniteliklerin Bu Senaryoya Katkısı (Medyana Göre Δ Olasılık)",
+                     labels={"delta_prob": "Olasılık Farkı", "feature": "Öznitelik"})
+        r2.plotly_chart(fig, width="stretch")
+
+# --------------------------------------------------------------------------
+# 8) Canlı Depremler (USGS Son N Gün)
+# --------------------------------------------------------------------------
+with tabs[7]:
+    st.markdown("**USGS FDSN Canlı Akış:** Türkiye ve yakın çevresindeki güncel depremleri USGS sunucusundan anlık çeker.")
+    c1, c2, c3 = st.columns([1, 1, 2])
+    live_days = c1.selectbox("Zaman aralığı (gün)", [7, 14, 30, 60], index=2)
+    live_mag = c2.slider("Min. büyüklük", 2.5, 5.0, 3.0, 0.5, key="live_mag")
+    if c3.button("🔄 USGS'den Güncel Veriyi Çek", type="primary"):
+        with st.spinner("USGS canlı verisi çekiliyor..."):
+            try:
+                live_df = LF.fetch_recent_earthquakes(days=live_days, min_mag=live_mag)
+                st.session_state["live_df"] = live_df
+            except Exception as exc:
+                st.error(f"USGS bağlantısı kurulamadı: {exc}")
+    if "live_df" in st.session_state:
+        ldf = st.session_state["live_df"]
+        if ldf.empty:
+            st.info("Seçili aralıkta kayıt bulunamadı.")
+        else:
+            lk = st.columns(4)
+            lk[0].metric("Güncel olay", f"{len(ldf)}")
+            lk[1].metric("En büyük", f"M{ldf['mag'].max():.1f}")
+            lk[2].metric("Ort. derinlik", f"{ldf['depth'].mean():.1f} km")
+            lk[3].metric("Faya ≤10 km", f"%{100 * (ldf['fault_dist_km'] <= 10).mean():.0f}")
+            fig = px.scatter_map(ldf, lat="latitude", lon="longitude", color="mag",
+                                 size=np.clip(2.2 ** (ldf["mag"] - 2), 3, 60),
+                                 hover_name="place",
+                                 hover_data={"mag": ":.1f", "depth": ":.0f", "nearest_city": True,
+                                             "fault_dist_km": ":.1f"},
+                                 color_continuous_scale="Turbo", zoom=4.8,
+                                 center=dict(lat=38.8, lon=35), height=500, map_style="carto-positron")
+            fig.update_layout(margin=dict(l=0, r=0, t=0, b=0))
+            st.plotly_chart(fig, width="stretch")
+            st.dataframe(ldf[["time", "mag", "depth", "nearest_city", "fault_dist_km", "place"]].round(2),
+                         width="stretch", hide_index=True)
+
+# --------------------------------------------------------------------------
+# 9) Keşifsel analiz
+# --------------------------------------------------------------------------
+with tabs[8]:
     c1, c2 = st.columns(2)
     yearly = f.groupby(["year", "event_role"]).size().reset_index(name="n")
     c1.plotly_chart(px.bar(yearly, x="year", y="n", color="event_role", title="Yıllık olay sayısı"),
