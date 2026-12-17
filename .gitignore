@@ -1,0 +1,22 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.venv/
+venv/
+env/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# IDE
+.vscode/
+.idea/
+
+# Geçici veri parçaları (USGS ham parça dosyaları)
+data/raw/parcalar/
+
+# İşletim sistemi
+.DS_Store
+Thumbs.db
