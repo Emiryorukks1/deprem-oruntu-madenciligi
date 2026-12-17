@@ -1,0 +1,6 @@
+model,cv_roc_auc,cv_pr_auc,test_roc_auc,test_pr_auc,test_f1,test_brier
+Extra Trees,0.838,0.582,0.849,0.598,0.5,0.146
+Logistic Regression,0.833,0.507,0.83,0.524,0.442,0.171
+Random Forest,0.829,0.554,0.817,0.546,0.493,0.122
+HistGradientBoosting,0.816,0.463,0.766,0.491,0.434,0.134
+Taban (Dummy),0.5,0.105,0.5,0.141,0.0,0.123

@@ -1,0 +1,6 @@
+algorithm,n_clusters,noise_pct,silhouette,davies_bouldin,calinski_harabasz
+"HDBSCAN (leaf, mcs=35)",17,48.3,0.54,0.606,5266.6
+"HDBSCAN (eom, mcs=35)",6,15.0,0.498,0.481,1443.2
+DBSCAN (eps=45km),12,9.4,0.03,0.813,730.3
+K-Means (k=17),17,0.0,0.407,0.776,5010.7
+GMM (k=17),17,0.0,0.377,0.815,4132.7

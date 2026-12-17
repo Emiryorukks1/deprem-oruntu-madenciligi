@@ -23,6 +23,8 @@ import pandas as pd
 from . import association as A
 from . import clustering as CL
 from . import config as C
+from . import evaluation as E
+from . import modeling as M
 from . import seismology as S
 from . import visualization as V
 from .preprocessing import build
@@ -129,13 +131,41 @@ def run() -> dict:
             print(f"    {name}: atlandı ({exc})")
     bath = S.bath_difference(df)
 
-    print("8) Çıktılar kaydediliyor...")
+    print("8) Kümeleme karşılaştırması, duyarlılık ve Omori hata analizi...")
+    bench_cl = E.benchmark_clustering(df, min_mag=4.0)
+    sens_hdb = E.sensitivity_hdbscan(df, min_mag=4.0)
+    sens_st = E.sensitivity_stdbscan(df, min_mag=3.0)
+    omori_err = {}
+    for name in ("izmit_1999", "kahramanmaras_2023"):
+        if name in events:
+            omori_err[name] = E.omori_error_analysis(df, events[name], radius_km=radii[name])
+
+    print("9) Gözetimli ML (30 günlük büyük artçı riski) ve haftalık anomali tespiti...")
+    ds_ml = M.build_aftershock_dataset(df, min_mag=gr.mc)
+    ml_out = M.train_and_evaluate(ds_ml)
+    print(f"    En iyi model: {ml_out['best_model']} (Test ROC-AUC={ml_out['results'].iloc[0]['test_roc_auc']:.3f}, "
+          f"PR-AUC={ml_out['results'].iloc[0]['test_pr_auc']:.3f})")
+    weekly_anom = M.detect_weekly_anomalies(df, min_mag=gr.mc)
+    big_wk = weekly_anom[weekly_anom["max_mag"] >= 6.5]
+    print(f"    Haftalık anomali: {int(weekly_anom['consensus_anomaly'].sum())} uzlaşı | "
+          f"M≥6.5 yakalama (IsoForest): {int(big_wk['iso_anomaly'].sum())}/{len(big_wk)}")
+
+    print("10) Çıktılar kaydediliyor...")
     df.drop(columns=["time_local"]).to_csv(C.PROCESSED_CATALOG, index=False)
     seq.to_csv(C.SEQUENCES_FILE, index=False)
     zs.to_csv(C.ZONES_FILE, index=False)
     rules.to_csv(C.RULES_FILE, index=False)
     trig.to_csv(C.PROCESSED_DIR / "zon_tetiklenme.csv", index=False)
     k_scores.to_csv(C.PROCESSED_DIR / "kmeans_secimi.csv", index=False)
+    bench_cl.to_csv(C.PROCESSED_DIR / "kumeleme_karsilastirma.csv", index=False)
+    sens_hdb.to_csv(C.PROCESSED_DIR / "hdbscan_duyarlilik.csv", index=False)
+    sens_st.to_csv(C.PROCESSED_DIR / "stdbscan_duyarlilik.csv", index=False)
+    ml_out["results"].to_csv(C.PROCESSED_DIR / "ml_model_karsilastirma.csv", index=False)
+    ml_out["importance"].to_csv(C.PROCESSED_DIR / "ml_oznitelik_onemi.csv", index=False)
+    (C.PROCESSED_DIR / "ml_egriler.json").write_text(
+        json.dumps(ml_out["curves"], indent=2), encoding="utf-8"
+    )
+    weekly_anom.to_csv(C.PROCESSED_DIR / "haftalik_anomaliler.csv", index=False)
     V.folium_time_map(df)
     V.folium_heat_zone_map(df, zs)
 
@@ -156,7 +186,24 @@ def run() -> dict:
         bath_median_delta=round(float(bath["delta"].median()), 2) if len(bath) else None,
         n_rules=int(len(rules)),
         n_significant_triggers=int((trig["q_value"] < 0.05).sum()) if len(trig) else 0,
-        omori=omori, runtime_sec=round(time.time() - t0, 1),
+        omori=omori,
+        omori_error_analysis=omori_err,
+        ml_aftershock=dict(
+            n_total=ml_out["n_total"], n_train=ml_out["n_train"], n_test=ml_out["n_test"],
+            positive_rate=ml_out["positive_rate"], test_period=ml_out["test_period"],
+            best_model=ml_out["best_model"],
+            best_test_roc_auc=float(ml_out["results"].iloc[0]["test_roc_auc"]),
+            best_test_pr_auc=float(ml_out["results"].iloc[0]["test_pr_auc"]),
+        ),
+        anomaly_detection=dict(
+            n_weeks=int(len(weekly_anom)),
+            n_iso=int(weekly_anom["iso_anomaly"].sum()),
+            n_lof=int(weekly_anom["lof_anomaly"].sum()),
+            n_consensus=int(weekly_anom["consensus_anomaly"].sum()),
+            m65_weeks_total=int(len(big_wk)),
+            m65_weeks_caught_iso=int(big_wk["iso_anomaly"].sum()),
+        ),
+        runtime_sec=round(time.time() - t0, 1),
     )
     C.SUMMARY_FILE.write_text(json.dumps(summary, ensure_ascii=False, indent=2, default=str), encoding="utf-8")
     print(f"Bitti ({summary['runtime_sec']} sn).")
