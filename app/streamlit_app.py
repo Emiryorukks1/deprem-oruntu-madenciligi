@@ -83,7 +83,7 @@ k[3].metric("Artçı/öncü oranı", f"%{100 * (f['event_role'].isin(['Artçı',
 k[4].metric("Faya ≤10 km", f"%{100 * (f['fault_dist_km'] <= 10).mean():.0f}" if len(f) else "-")
 
 tabs = st.tabs(["🗺️ Harita", "📈 Gutenberg-Richter", "🔁 Artçı Tahmini (Omori)",
-                "🧩 Deprem Sekansları", "🔗 Zon İlişkileri", "📊 Keşifsel Analiz"])
+                "🧩 Deprem Sekansları", "🔗 Zon İlişkileri", "🤖 ML & Doğrulama", "📊 Keşifsel Analiz"])
 
 # --------------------------------------------------------------------------
 # 1) Harita
@@ -246,9 +246,47 @@ with tabs[4]:
     st.dataframe(zones.round(2), width="stretch", hide_index=True)
 
 # --------------------------------------------------------------------------
-# 6) Keşifsel analiz
+# 6) ML & Doğrulama
 # --------------------------------------------------------------------------
 with tabs[5]:
+    st.markdown("**Gözetimli ML (30 Günlük Büyük Artçı Riski):** İlk 24 saatlik veriden 1–30. günler arasında "
+                "M ≥ 4.3 artçı riski (`TimeSeriesSplit` + son %20 kronolojik test seti, veri sızıntısız).")
+    ml_p = C.PROCESSED_DIR / "ml_model_karsilastirma.csv"
+    imp_p = C.PROCESSED_DIR / "ml_oznitelik_onemi.csv"
+    bench_p = C.PROCESSED_DIR / "kumeleme_karsilastirma.csv"
+    anom_p = C.PROCESSED_DIR / "haftalik_anomaliler.csv"
+    if ml_p.exists() and imp_p.exists():
+        ml_res = pd.read_csv(ml_p)
+        imp = pd.read_csv(imp_p)
+        c1, c2 = st.columns([1.2, 1])
+        c1.subheader("Model Karşılaştırması")
+        c1.dataframe(ml_res, width="stretch", hide_index=True)
+        c2.subheader("Öznitelik Önemi (Permütasyon)")
+        c2.plotly_chart(px.bar(imp.sort_values("importance_mean"), x="importance_mean", y="feature",
+                               orientation="h", error_x="importance_std",
+                               labels={"importance_mean": "ROC-AUC Düşüşü", "feature": "Öznitelik"}),
+                        width="stretch")
+    if bench_p.exists():
+        st.subheader("Kümeleme Algoritmaları Karşılaştırması")
+        st.dataframe(pd.read_csv(bench_p), width="stretch", hide_index=True)
+    if anom_p.exists():
+        wk = pd.read_csv(anom_p)
+        wk["week"] = pd.to_datetime(wk["week"])
+        st.subheader("Haftalık Sismik Anomali Tespiti (IsolationForest ∩ LOF)")
+        fig = go.Figure()
+        fig.add_scatter(x=wk["week"], y=wk["n_events"], mode="lines", name="Haftalık olay (M≥4.3)",
+                        line=dict(color="#7f8c8d", width=1))
+        cons = wk[wk["consensus_anomaly"]]
+        fig.add_scatter(x=cons["week"], y=cons["n_events"], mode="markers", name="Uzlaşı anomalisi",
+                        marker=dict(color="crimson", size=9, line=dict(color="black", width=1)),
+                        text=cons["max_mag"].map(lambda v: f"Maks M{v:.1f}"))
+        fig.update_layout(height=380, yaxis_title="Olay sayısı / hafta")
+        st.plotly_chart(fig, width="stretch")
+
+# --------------------------------------------------------------------------
+# 7) Keşifsel analiz
+# --------------------------------------------------------------------------
+with tabs[6]:
     c1, c2 = st.columns(2)
     yearly = f.groupby(["year", "event_role"]).size().reset_index(name="n")
     c1.plotly_chart(px.bar(yearly, x="year", y="n", color="event_role", title="Yıllık olay sayısı"),
