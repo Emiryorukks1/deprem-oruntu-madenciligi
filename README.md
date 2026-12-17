@@ -18,7 +18,7 @@
 | **Gözetimli ML** | **Extra Trees**, **Random Forest**, **LogReg**, **HGB**, **Dummy** | Veri sızıntısız kronolojik `TimeSeriesSplit` (5 kat) + son %20 test seti + Permütasyon Önemi |
 | **Anomali Tespiti** | **Isolation Forest** + **Local Outlier Factor (LOF)** | Uzlaşı (consensus) anomalileri ve tarihsel $M \ge 6.5$ yakalama oranı |
 | **Artçı Bozunma & Hata Analizi** | **Omori–Utsu** (Ogata MLE, `L-BFGS-B`) | İlk 10 gün → 30/90/180/365. gün ileriye dönük testi + ikincil şok hata analizi |
-| **Etkileşimli Ürün** | **Streamlit (7 sekme) + Plotly + Folium** | Canlı filtreleme, harita animasyonları ve model doğrulama paneli |
+| **Etkileşimli Ürün** | **Streamlit (9 sekme) + Plotly + Folium + Docker** | Canlı USGS akışı, interaktif artçı riski hesaplayıcı ve tek komutla Docker kurulumu |
 
 ---
 
@@ -142,6 +142,10 @@ pytest -v
 
 # 6. Etkileşimli Streamlit panelini başlat
 streamlit run app/streamlit_app.py
+
+# Alternatif: Docker ile tek komutta çalıştır
+docker build -t deprem-oruntu-madenciligi .
+docker run -p 8501:8501 deprem-oruntu-madenciligi
 ```
 
 ---
