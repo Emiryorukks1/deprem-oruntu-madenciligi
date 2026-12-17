@@ -1,6 +1,6 @@
 # 🌍 Türkiye Deprem Örüntü Madenciliği (1990–2026)
 
-Türkiye ve yakın çevresinde (`34°–43°K`, `25°–45°D`) 1990–2026 yılları arasında kaydedilen **25.802 deprem** üzerinde uçtan uca veri madenciliği ve istatistiksel sismoloji projesi.
+> **Proje Hakkında:** Bu proje, **Veri Madenciliği** dersi kapsamında gerçek dünya verisi üzerinde uçtan uca bir veri madenciliği süreci geliştirmek amacıyla hazırlanmıştır. Projede 1990–2026 yılları arasında Türkiye ve çevresinde kaydedilen **25.802 gerçek deprem** verisi **Python (`pandas`, `numpy`, `scikit-learn`, `scipy`, `mlxtend`, `matplotlib`, `seaborn`, `plotly`, `folium`, `streamlit`)** kullanılarak işlenmiş; **HDBSCAN** mekânsal kümeleme, **ST-DBSCAN** uzay–zaman sekans madenciliği, **K-Means** profilleme, **Apriori** birliktelik kuralları ve istatistiksel sismoloji yöntemleriyle (Gutenberg–Richter, Gardner–Knopoff, Omori–Utsu) analiz edilerek etkileşimli bir web uygulamasına dönüştürülmüştür.
 
 > **Önemli Not:** Bu projede elde edilen istatistiksel ilişkiler, birliktelik kuralları ve tekrarlanma süreleri geçmiş verideki örüntüleri betimler; **deprem tahmini (zaman/yer öngörüsü) değildir.**
 
