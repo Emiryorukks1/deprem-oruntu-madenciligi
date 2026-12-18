@@ -1,23 +1,24 @@
 # 🌍 Türkiye Deprem Örüntü Madenciliği (1990–2026)
 
-> **Proje Hakkında:** Bu proje, **Veri Madenciliği** dersi kapsamında gerçek dünya verisi üzerinde uçtan uca bir veri madenciliği süreci geliştirmek amacıyla hazırlanmıştır. Projede 1990–2026 yılları arasında Türkiye ve çevresinde kaydedilen **25.802 gerçek deprem** verisi **Python (`pandas`, `numpy`, `scikit-learn`, `scipy`, `mlxtend`, `matplotlib`, `seaborn`, `plotly`, `folium`, `streamlit`)** kullanılarak işlenmiş; **HDBSCAN** mekânsal kümeleme, **ST-DBSCAN** uzay–zaman sekans madenciliği, **K-Means** profilleme, **Apriori** birliktelik kuralları ve istatistiksel sismoloji yöntemleriyle (Gutenberg–Richter, Gardner–Knopoff, Omori–Utsu) analiz edilerek etkileşimli bir web uygulamasına dönüştürülmüştür.
+> **Proje Hakkında:** Bu proje, **Veri Madenciliği** dersi kapsamında gerçek dünya verisi üzerinde uçtan uca bir veri madenciliği süreci kurgulamak amacıyla geliştirilmiştir. Projede 1990–2026 yılları arasında Türkiye ve çevresinde kaydedilen **25.802 gerçek deprem** verisi; **Python (`pandas`, `scikit-learn`, `scipy`, `mlxtend`, `plotly`, `folium`, `streamlit`, `pytest`)** kullanılarak temizlenmiş, **HDBSCAN / DBSCAN / K-Means / GMM** kümeleme karşılaştırmaları, **ST-DBSCAN** uzay–zaman sekans madenciliği, **Apriori** birliktelik kuralları, **Extra Trees / Random Forest / Logistic Regression / HistGradientBoosting** ile gözetimli artçı riski tahmini, **Isolation Forest & LOF** anomali tespiti ve istatistiksel sismoloji yasalarıyla analiz edilmiştir. Tüm veri ve algoritmalar otomatik birim testleri (`pytest`) ve GitHub Actions CI ile doğrulanmaktadır.
 
-> **Önemli Not:** Bu projede elde edilen istatistiksel ilişkiler, birliktelik kuralları ve tekrarlanma süreleri geçmiş verideki örüntüleri betimler; **deprem tahmini (zaman/yer öngörüsü) değildir.**
+> **Bilimsel Not:** Bu projede elde edilen istatistiksel ilişkiler, birliktelik kuralları ve risk skorları geçmiş verideki örüntüleri betimler; **deprem tahmini (yer/zaman öngörüsü) değildir.**
 
 ---
 
-## 🎯 Proje Kapsamı ve Veri Madenciliği Yöntemleri
+## 🎯 Yöntemler ve Doğrulama Çerçevesi
 
-| Alan | Yöntem / Algoritma | Çözdüğü Problem |
+| Aşama | Yöntem / Algoritma | Doğrulama / Test Yöntemi |
 | :--- | :--- | :--- |
-| **Veri Toplama & Ön İşleme** | USGS FDSN API + GEM Active Faults + `BallTree` (Haversine) | 25.802 depremin temizlenmesi, 486 aktif faya en kısa uzaklık ve sismik enerji hesabı |
-| **İstatistiksel Sismoloji** | Gutenberg–Richter (Aki–Utsu MLE), MAXC | Katalog tamamlanma eşiği ($M_c$) ve gerilme göstergesi $b$-değeri kestirimi |
-| **Artçı Ayıklama** | Gardner–Knopoff (1974) uzay–zaman penceresi + Båth yasası | Ana şok, öncü ve artçıların ayrıştırılması (declustering) |
-| **Mekânsal Kümeleme** | **HDBSCAN** (Haversine metriği, `leaf` seçimi) | Farklı yoğunluktaki fay zonlarını tek parametreyle otomatik keşfetme |
-| **Uzay–Zaman Kümeleme** | **ST-DBSCAN** (Birant & Kut, 2007) + **K-Means** (Silhouette) | Deprem sekanslarının tespiti ve *Ana şok–Artçı* vs. *Deprem Fırtınası (Swarm)* profillemesi |
-| **Birliktelik Kuralları** | **Apriori** (`mlxtend`) + Poisson Binom Testi (Benjamini–Hochberg FDR) | Sismik zonların eşzamanlı aktivite kuralları ve ardışık tetiklenme hipotez testi |
-| **Zaman Serisi / Bozunma** | **Omori–Utsu Yasası** (Ogata MLE, `L-BFGS-B`) | Büyük depremler sonrası artçı bozunma hızı ($p$) ve ilk 10 günle 1 yıllık artçı tahmini |
-| **Etkileşimli Ürün** | **Streamlit + Plotly + Folium** | Filtrelenebilir harita, canlı Omori simülatörü ve zaman animasyonlu HTML haritalar |
+| **Veri Toplama & Ön İşleme** | USGS FDSN API + GEM Active Faults + `BallTree` | Şema, koordinat/derinlik sınırları ve tekillik testleri (`pytest`) |
+| **İstatistiksel Sismoloji** | Gutenberg–Richter (Aki–Utsu MLE), Gardner–Knopoff, Båth | Sentetik veriyle $b$-değeri geri kazanım testi; 2009 eşik kayması analizi |
+| **Mekânsal Kümeleme** | **HDBSCAN** vs. **DBSCAN**, **K-Means**, **GMM** | Silhouette, Davies–Bouldin, Calinski–Harabasz + ARI duyarlılık analizi |
+| **Uzay–Zaman Kümeleme** | **ST-DBSCAN** (Birant & Kut, 2007) + **K-Means** | Silhouette ile $k$ seçimi; `eps_km` / `eps_days` duyarlılık taraması |
+| **Birliktelik & Etkileşim** | **Apriori** (`mlxtend`) + Poisson Binom Testi | Benjamini–Hochberg (FDR) çoklu hipotez testi düzeltmesi |
+| **Gözetimli ML** | **Extra Trees**, **Random Forest**, **LogReg**, **HGB**, **Dummy** | Veri sızıntısız kronolojik `TimeSeriesSplit` (5 kat) + son %20 test seti + Permütasyon Önemi |
+| **Anomali Tespiti** | **Isolation Forest** + **Local Outlier Factor (LOF)** | Uzlaşı (consensus) anomalileri ve tarihsel $M \ge 6.5$ yakalama oranı |
+| **Artçı Bozunma & Hata Analizi** | **Omori–Utsu** (Ogata MLE, `L-BFGS-B`) | İlk 10 gün → 30/90/180/365. gün ileriye dönük testi + ikincil şok hata analizi |
+| **Etkileşimli Ürün** | **Streamlit (7 sekme) + Plotly + Folium** | Canlı filtreleme, harita animasyonları ve model doğrulama paneli |
 
 ---
 
@@ -38,45 +39,51 @@ Katalog zaman içinde incelendiğinde **1990–2008** arasında bölgesel ağlar
 
 ![Gutenberg-Richter Karşılaştırması](reports/figures/04_gutenberg_richter.png)
 
-### 3. HDBSCAN ile Keşfedilen 17 Sismik Zon
-Sadece ana şok koordinatları üzerinden HDBSCAN algoritması, Anadolu ve Ege'nin bilinen tektonik yapısını (KAF, DAF, Ege graben sistemi, Helenik–Kıbrıs dalma-batma yayı) kendiliğinden **17 sismik zon** olarak ortaya çıkarmıştır:
+### 3. Sismik Zon Keşfi ve Kümeleme Algoritmaları Karşılaştırması
+Yalnızca ana şok koordinatlarından **HDBSCAN (`leaf`)** algoritması Türkiye ve çevresindeki **17 sismik zonu** (Bingöl, Kahramanmaraş, İzmir, Van, Çanakkale, Antalya, Kıbrıs, Rodos, Girit vb.) otomatik olarak ortaya çıkarmıştır. 5 yöntem aynı veri üzerinde kıyaslandığında HDBSCAN tüm metriklerde en iyi ayrışmayı sağlamıştır:
 
-| Zon | Ana Şok ($M\ge4$) | Maks. $M$ | Ort. Derinlik (km) | Faya $\le10$ km | $b$-değeri |
+| Algoritma | Zon Sayısı | Gürültü (%) | Silhouette (↑) | Davies–Bouldin (↓) | Calinski–Harabasz (↑) |
 | :--- | :---: | :---: | :---: | :---: | :---: |
-| **Bingöl** | 153 | 6.7 | 11.3 | %70.6 | 1.01 |
-| **Kahramanmaraş** | 102 | 7.8 | 10.5 | %56.9 | 1.27 |
-| **Girit** | 91 | 6.5 | 29.7 | %35.2 | 1.18 |
-| **Van** | 89 | 7.1 | 16.2 | %38.2 | 1.19 |
-| **İzmir** | 86 | 7.0 | 13.8 | %80.2 | 1.03 |
-| **Antalya** | 81 | 5.9 | **53.1** *(dalma-batma)* | %6.2 | 1.25 |
-| **Rodos-2** | 69 | 6.6 | **85.7** *(derin yay)* | %58.0 | 1.21 |
-| **Kıbrıs** | 65 | 6.8 | 30.3 | %40.0 | 1.00 |
-| **Çanakkale** | 63 | 6.9 | 15.6 | %73.0 | 1.04 |
+| **HDBSCAN (`leaf`, mcs=35)** | **17** | 48.3 | **0.540** | **0.606** | **5266.6** |
+| HDBSCAN (`eom`, mcs=35) | 6 | 15.0 | 0.498 | 0.481 | 1443.2 |
+| K-Means (`k=17`) | 17 | 0.0 | 0.407 | 0.776 | 5010.7 |
+| GMM (`k=17`) | 17 | 0.0 | 0.377 | 0.815 | 4132.7 |
+| DBSCAN (`eps=45km`) | 12 | 9.4 | 0.030 | 0.813 | 730.3 |
+
+*Duyarlılık analizi:* `min_cluster_size` 30–45 aralığında değiştirildiğinde referans kümelemeyle uyum **ARI = 0.904 – 0.946** olarak kalmaktadır.
 
 ![HDBSCAN Sismik Zonlar](reports/figures/05_sismik_zonlar.png)
+![Kümeleme Karşılaştırması ve Duyarlılık](reports/figures/09_kumeleme_karsilastirma.png)
 
-### 4. ST-DBSCAN Deprem Sekansları
-Uzayda **25 km**, zamanda **5 gün** eşikleriyle **147 deprem sekansı** tespit edilmiştir:
-- **Deprem Fırtınası (Swarm):** 86 sekans
-- **Ana şok–Artçı:** 47 sekans
-- **Öncülü Ana şok:** 14 sekans
+### 4. Gözetimli ML: 30 Günlük Büyük Artçı Riski Tahmini (Veri Sızıntısız)
+**Problem:** Homojen katalogdaki ($M \ge 4.3$) bir ana şokun ardından yalnızca **ilk 24 saatte** gözlenen özelliklere bakarak, 1–30. günler arasında aynı bölgede en az bir $M \ge 4.3$ artçı olup olmayacağını tahmin etmek.
+- **Doğrulama:** 5 katlı kronolojik `TimeSeriesSplit` + son %20 gelecek zaman test seti (sıfır gelecek verisi sızıntısı).
 
-![ST-DBSCAN Deprem Sekansları](reports/figures/06_deprem_sekanslari.png)
+| Model | CV ROC-AUC | CV PR-AUC | Test ROC-AUC | Test PR-AUC | Test F1 | Brier (↓) |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: |
+| **Extra Trees** | **0.838** | **0.582** | **0.849** | **0.598** | **0.500** | 0.146 |
+| Logistic Regression | 0.833 | 0.507 | 0.830 | 0.524 | 0.442 | 0.171 |
+| Random Forest | 0.829 | 0.554 | 0.817 | 0.546 | 0.493 | **0.122** |
+| HistGradientBoosting | 0.816 | 0.463 | 0.766 | 0.491 | 0.434 | 0.134 |
+| Taban (Dummy) | 0.500 | 0.105 | 0.500 | 0.141 | 0.000 | 0.123 |
 
-### 5. Birliktelik Kuralları (Apriori) vs. İstatistiksel Tetiklenme Testi
-- **Apriori** (aylık pencereler, $M \ge 4.0$ ana şoklar): **7 kural** bulunmuştur (ör. `Rodos-2 → İzmir`, lift = `1.66`, güven = `%29.2`; `Çanakkale → Girit-2`, lift = `1.57`; `Kıbrıs → Antalya`, lift = `1.44`).
-- **Ardışık tetiklenme testi** (30 gün içinde $M\ge5 \rightarrow M\ge4$, Benjamini–Hochberg çoklu test düzeltmesi): **$q < 0.05$ düzeyinde anlamlı tetiklenme çifti bulunmamıştır (0 çift).** Bu negatif sonuç, saf eşzamanlılık kurallarının kısa vadeli fiziksel tetiklenme kanıtı olmadığını göstermektedir.
+*Açıklanabilirlik (Permütasyon Önemi):* En belirleyici 3 öznitelik **ana şok büyüklüğü (`main_mag`)**, **ilk 24 saatteki en büyük artçı (`max_after_24h`)** ve **ilk 24 saatte açığa çıkan toplam enerji (`energy_24h_log`)** olmuştur — sismoloji fiziğiyle tamamen uyumludur.
 
-### 6. Omori–Utsu Artçı Bozunması (Büyük Depremler)
+![ML Model Karşılaştırması ve Öznitelik Önemi](reports/figures/10_ml_model_karsilastirma.png)
 
-| Deprem | $M$ | $p$ (Bozunma Hızı) | $c$ (gün) | Artçı Sayısı ($M \ge M_c$) |
-| :--- | :---: | :---: | :---: | :---: |
-| **2023 Kahramanmaraş** | 7.8 | 1.24 | 0.135 | 135 ($M\ge4.6$) |
-| **1999 İzmit** | 7.6 | 0.83 | 0.005 | 229 ($M\ge2.9$) |
-| **2011 Van** | 7.1 | 1.16 | 0.382 | 85 ($M\ge4.4$) |
-| **2020 Sisam** | 7.0 | 1.01 | 0.005 | 14 ($M\ge4.4$) |
+### 5. Haftalık Sismik Anomali Tespiti (`IsolationForest` ∩ `LOF`)
+1990–2026 arasındaki 1.929 haftalık homojen ($M \ge 4.3$) aktivite serisinde **Isolation Forest** ve **LOF** birlikte çalıştırılmıştır:
+- **Uzlaşı anomalisi:** 12 olağandışı aktivite haftası
+- **Tarihsel doğrulama:** $M \ge 6.5$ büyük deprem içeren **14 haftanın 14'ü (%100)** Isolation Forest tarafından otomatik anomali olarak yakalanmıştır.
 
-![2023 Kahramanmaraş Omori-Utsu](reports/figures/07_omori_kahramanmaras.png)
+![Haftalık Sismik Anomali Tespiti](reports/figures/11_anomali_tespiti.png)
+
+### 6. ST-DBSCAN Sekansları, Birliktelik Kuralları ve Omori–Utsu Hata Analizi
+- **ST-DBSCAN (25 km, 5 gün):** **147 deprem sekansı** (*86 Deprem Fırtınası / Swarm*, *47 Ana şok–Artçı*, *14 Öncülü Ana şok*).
+- **Apriori vs. Hipotez Testi:** Aylık pencerelerde **7 birliktelik kuralı** (`Rodos-2 → İzmir`, lift `1.66`; `Çanakkale → Girit-2`, lift `1.57`) bulunmuş; ancak Benjamini–Hochberg FDR düzeltmeli Poisson testinde **$q < 0.05$ düzeyinde 0 anlamlı tetiklenme çifti** çıkmıştır (*korelasyon ≠ nedensellik*).
+- **Omori–Utsu Hata Analizi:** 1999 İzmit ($p=0.83$) ve 2023 Kahramanmaraş ($p=1.24$) depremlerinde ilk 10 günle yapılan 1 yıllık tahminlerin eksik kalmasının temel nedeni, pencere içinde gerçekleşen **ikincil büyük şoklardır** (1999'da 87. günde **Düzce M7.2**; 2023'te 9. saatte **Elbistan M7.5** ve 14. günde **Hatay M6.4**).
+
+![Omori-Utsu Hata Analizi](reports/figures/12_omori_hata_analizi.png)
 
 ---
 
@@ -84,16 +91,17 @@ Uzayda **25 km**, zamanda **5 gün** eşikleriyle **147 deprem sekansı** tespit
 
 ```text
 deprem-oruntu-madenciligi/
+├── .github/workflows/ci.yml          # GitHub Actions otomatik test hattı
 ├── app/
-│   └── streamlit_app.py              # 6 sekmeli etkileşimli Streamlit paneli
+│   └── streamlit_app.py              # 7 sekmeli etkileşimli Streamlit paneli
 ├── data/
 │   ├── raw/                          # USGS ham deprem kataloğu (CSV)
 │   ├── external/                     # Natural Earth sınırları ve GEM aktif fayları (GeoJSON)
-│   └── processed/                    # İşlenmiş katalog, zonlar, sekanslar, kurallar, özet JSON
+│   └── processed/                    # İşlenmiş katalog, zonlar, sekanslar, ML ve benchmark çıktıları
 ├── notebooks/
-│   └── 01_deprem_oruntu_madenciligi.ipynb  # Adım adım keşif ve analiz defteri
+│   └── 01_deprem_oruntu_madenciligi.ipynb  # Adım adım analiz defteri
 ├── reports/
-│   ├── figures/                      # 8 adet yüksek çözünürlüklü PNG grafik
+│   ├── figures/                      # 12 adet yüksek çözünürlüklü PNG grafik
 │   └── maps/                         # Zaman animasyonlu ve ısı haritalı Folium HTML haritalar
 ├── src/
 │   ├── config.py                     # Bölge sınırları, yollar ve sabitler
@@ -102,16 +110,19 @@ deprem-oruntu-madenciligi/
 │   ├── seismology.py                 # Gutenberg-Richter, Gardner-Knopoff, Omori-Utsu, Båth
 │   ├── clustering.py                 # HDBSCAN zonlar, ST-DBSCAN sekanslar, K-Means profilleme
 │   ├── association.py                # Apriori kuralları ve zonlar arası tetiklenme testi
+│   ├── evaluation.py                 # Kümeleme karşılaştırması, duyarlılık ve Omori hata analizi
+│   ├── modeling.py                   # Gözetimli ML (artçı riski) ve haftalık anomali tespiti
 │   ├── visualization.py              # Matplotlib statik figürler + Folium HTML haritalar
 │   ├── pipeline.py                   # Uçtan uca analiz hattı
-│   └── generate_figures.py           # Rapor grafiklerini üreten betik
+│   └── generate_figures.py           # 12 rapor grafiğini üreten betik
+├── tests/                            # pytest birim, veri kalitesi ve veri sızıntısı testleri
 ├── requirements.txt
 └── README.md
 ```
 
 ---
 
-## 🚀 Kurulum ve Çalıştırma
+## 🚀 Kurulum, Çalıştırma ve Testler
 
 ```bash
 # 1. Bağımlılıkları kur
@@ -120,17 +131,18 @@ pip install -r requirements.txt
 # 2. Verileri indir (USGS + Natural Earth + GEM Aktif Faylar)
 python -m src.data_loader
 
-# 3. Uçtan uca analiz hattını çalıştır (~12 sn)
+# 3. Uçtan uca analiz ve ML hattını çalıştır
 python -m src.pipeline
 
-# 4. Statik rapor grafiklerini üret
+# 4. 12 adet statik rapor grafiğini üret
 python -m src.generate_figures
 
-# 5. Etkileşimli Streamlit panelini başlat
+# 5. Birim, veri kalitesi ve veri sızıntısı testlerini çalıştır
+pytest -v
+
+# 6. Etkileşimli Streamlit panelini başlat
 streamlit run app/streamlit_app.py
 ```
-
-Etkileşimli HTML haritalar `reports/maps/zaman_animasyonu.html` ve `reports/maps/isi_haritasi_ve_zonlar.html` dosyalarından doğrudan tarayıcıda açılabilir.
 
 ---
 

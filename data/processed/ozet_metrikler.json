@@ -224,5 +224,95 @@
       ]
     }
   },
-  "runtime_sec": 11.8
+  "omori_error_analysis": {
+    "izmit_1999": {
+      "main_id": "usp0009d4z",
+      "main_mag": 7.6,
+      "place": "4 km ESE of Derince, Turkey",
+      "mc_sequence": 2.9,
+      "train_days": 10,
+      "observed_after_train": 145,
+      "predicted_after_train": 24.8,
+      "error_pct": -82.9,
+      "n_secondary_m6": 1,
+      "secondary_events": [
+        {
+          "id": "usp0009hev",
+          "mag": 7.2,
+          "t_after_days": 87.71,
+          "dist_km": 109.3,
+          "place": "8 km S of Düzce, Turkey"
+        }
+      ],
+      "events_near_late_secondary": 36
+    },
+    "kahramanmaras_2023": {
+      "main_id": "us6000jllz",
+      "main_mag": 7.8,
+      "place": "Pazarcik earthquake, Kahramanmaras earthquake sequence",
+      "mc_sequence": 4.6,
+      "train_days": 10,
+      "observed_after_train": 38,
+      "predicted_after_train": 14.5,
+      "error_pct": -61.7,
+      "n_secondary_m6": 5,
+      "secondary_events": [
+        {
+          "id": "us6000jlm1",
+          "mag": 6.7,
+          "t_after_days": 0.01,
+          "dist_km": 11.5,
+          "place": "14 km E of Nurda??, Turkey"
+        },
+        {
+          "id": "us6000jlqa",
+          "mag": 7.5,
+          "t_after_days": 0.38,
+          "dist_km": 88.7,
+          "place": "Elbistan earthquake, Kahramanmaras earthquake sequence"
+        },
+        {
+          "id": "us6000jm1y",
+          "mag": 6.0,
+          "t_after_days": 0.38,
+          "dist_km": 130.9,
+          "place": "12 km W of Çelikhan, Turkey"
+        },
+        {
+          "id": "us6000jlrc",
+          "mag": 6.0,
+          "t_after_days": 0.45,
+          "dist_km": 102.6,
+          "place": "4 km NNE of Göksun, Turkey"
+        },
+        {
+          "id": "us6000jqcn",
+          "mag": 6.3,
+          "t_after_days": 14.66,
+          "dist_km": 147.6,
+          "place": "2 km NNW of Uzunba?, Turkey"
+        }
+      ],
+      "events_near_late_secondary": 6
+    }
+  },
+  "ml_aftershock": {
+    "n_total": 1275,
+    "n_train": 1020,
+    "n_test": 255,
+    "positive_rate": 0.111,
+    "test_period": "2021-03-15 – 2026-11-09",
+    "best_model": "Extra Trees",
+    "best_test_roc_auc": 0.849,
+    "best_test_pr_auc": 0.598
+  },
+  "anomaly_detection": {
+    "n_weeks": 1929,
+    "n_iso": 58,
+    "n_lof": 58,
+    "n_consensus": 12,
+    "m65_weeks_total": 14,
+    "m65_weeks_caught_iso": 14
+  },
+  "runtime_sec": 46.9
 }
