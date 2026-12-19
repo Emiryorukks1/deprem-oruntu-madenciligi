@@ -1,5 +1,9 @@
 # 🌍 Türkiye Deprem Örüntü Madenciliği (1990–2026)
 
+[![Canlı Demo](https://img.shields.io/badge/🚀_Canlı_Demo-Streamlit_App-FF4B4B?style=for-the-badge)](https://veri-madenciligi-deprem-oruntu-uneyfpsw5m7rmebzrwjhyq.streamlit.app/)
+[![CI](https://github.com/Emiryorukks1/veri-madenciligi-deprem-oruntu/actions/workflows/ci.yml/badge.svg)](https://github.com/Emiryorukks1/veri-madenciligi-deprem-oruntu/actions/workflows/ci.yml)
+![Python](https://img.shields.io/badge/Python-3.12-3776AB?logo=python&logoColor=white)
+
 > **Proje Hakkında:** Bu proje, **Veri Madenciliği** dersi kapsamında gerçek dünya verisi üzerinde uçtan uca bir veri madenciliği süreci kurgulamak amacıyla geliştirilmiştir. Projede 1990–2026 yılları arasında Türkiye ve çevresinde kaydedilen **25.802 gerçek deprem** verisi; **Python (`pandas`, `scikit-learn`, `scipy`, `mlxtend`, `plotly`, `folium`, `streamlit`, `pytest`)** kullanılarak temizlenmiş, **HDBSCAN / DBSCAN / K-Means / GMM** kümeleme karşılaştırmaları, **ST-DBSCAN** uzay–zaman sekans madenciliği, **Apriori** birliktelik kuralları, **Extra Trees / Random Forest / Logistic Regression / HistGradientBoosting** ile gözetimli artçı riski tahmini, **Isolation Forest & LOF** anomali tespiti ve istatistiksel sismoloji yasalarıyla analiz edilmiştir. Tüm veri ve algoritmalar otomatik birim testleri (`pytest`) ve GitHub Actions CI ile doğrulanmaktadır.
 
 > **Bilimsel Not:** Bu projede elde edilen istatistiksel ilişkiler, birliktelik kuralları ve risk skorları geçmiş verideki örüntüleri betimler; **deprem tahmini (yer/zaman öngörüsü) değildir.**
