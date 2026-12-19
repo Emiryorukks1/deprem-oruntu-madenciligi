@@ -1,14 +1,21 @@
 """v3 özellikleri için birim testleri: model kalıcılığı, risk tahmini ve canlı akış ayrıştırıcısı."""
-import pytest
+import pandas as pd
 
 from src import config as C
 from src import live_feed as LF
 from src import modeling as M
 
 
-def test_saved_model_bundle_and_monotonic_risk():
-    assert C.AFTERSHOCK_MODEL_FILE.exists(), "Kayıtlı artçı riski modeli bulunamadı"
-    bundle = M.load_model_bundle(C.AFTERSHOCK_MODEL_FILE)
+def test_model_bundle_save_load_and_monotonic_risk(tmp_path):
+    """Herhangi bir scikit-learn sürümünde kaydet-yükle-tahmin döngüsünü doğrular."""
+    df = pd.read_csv(C.PROCESSED_CATALOG)
+    df["time"] = pd.to_datetime(df["time"], format="ISO8601", utc=True)
+    ds = M.build_aftershock_dataset(df, min_mag=4.3)
+    out = M.train_and_evaluate(ds)
+
+    model_path = tmp_path / "aftershock_risk_model.joblib"
+    M.save_model_bundle(out, model_path)
+    bundle = M.load_model_bundle(model_path)
     assert bundle["test_roc_auc"] > 0.70
 
     low_scenario = dict(main_mag=4.4, depth=25.0, n_after_24h=0, max_after_24h=0.0, energy_24h_log=0.0)
