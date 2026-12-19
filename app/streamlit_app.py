@@ -64,6 +64,25 @@ def load():
     return df, seq, zones, rules, trig, summary
 
 
+@st.cache_resource(show_spinner="Artçı riski modeli yükleniyor...")
+def load_risk_model(_df: pd.DataFrame) -> dict:
+    if C.AFTERSHOCK_MODEL_FILE.exists():
+        try:
+            return M.load_model_bundle(C.AFTERSHOCK_MODEL_FILE)
+        except Exception:
+            pass
+    ds = M.build_aftershock_dataset(_df, min_mag=4.3)
+    out = M.train_and_evaluate(ds)
+    best_row = out["results"].loc[out["results"]["model"] == out["best_model"]].iloc[0]
+    return dict(
+        model=out["best_model_obj"], model_name=out["best_model"],
+        features=list(M.FEATURE_COLS), medians=out["feature_medians"],
+        positive_rate=out["positive_rate"],
+        test_roc_auc=float(best_row["test_roc_auc"]),
+        test_pr_auc=float(best_row["test_pr_auc"]),
+    )
+
+
 data = load()
 if data is None:
     st.error("İşlenmiş veri bulunamadı. Önce `python -m src.data_loader` ve `python -m src.pipeline` çalıştırın.")
@@ -360,10 +379,10 @@ with tabs[6]:
     st.markdown("**İnteraktif 30 Günlük Büyük Artçı Riski Hesaplayıcı:** Eğitilmiş model (`Extra Trees`) ile "
                 "bir ana şokun ardından ilk 24 saatteki gözlemleri girerek önümüzdeki 1–30 günde "
                 "**M ≥ 4.3 artçı olma olasılığını** ve her özniteliğin skora katkısını inceleyin.")
-    if not C.AFTERSHOCK_MODEL_FILE.exists():
-        st.warning("Kayıtlı model bulunamadı. Önce `python -m src.pipeline` çalıştırın.")
+    bundle = load_risk_model(df)
+    if bundle is None:
+        st.warning("Model yüklenemedi.")
     else:
-        bundle = M.load_model_bundle(C.AFTERSHOCK_MODEL_FILE)
         med = bundle["medians"]
 
         presets = {
