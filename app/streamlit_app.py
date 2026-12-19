@@ -17,9 +17,32 @@ import streamlit as st
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from src import config as C  # noqa: E402
+from src import live_feed as LF  # noqa: E402
+from src import modeling as M  # noqa: E402
 from src import seismology as S  # noqa: E402
 
 st.set_page_config(page_title="Türkiye Deprem Örüntü Madenciliği", page_icon="🌍", layout="wide")
+
+st.markdown("""
+<style>
+    div[data-testid="stMetric"] {
+        background-color: #ffffff;
+        border: 1px solid #e5e7eb;
+        border-radius: 10px;
+        padding: 12px 16px;
+        box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+    }
+    .hero-box {
+        background: linear-gradient(135deg, #1e293b 0%, #334155 60%, #7f1d1d 100%);
+        color: #ffffff;
+        padding: 20px 26px;
+        border-radius: 12px;
+        margin-bottom: 16px;
+    }
+    .hero-box h1 { color: #ffffff; margin: 0 0 6px 0; font-size: 1.85rem; }
+    .hero-box p { color: #e2e8f0; margin: 0; font-size: 0.96rem; }
+</style>
+""", unsafe_allow_html=True)
 
 
 # --------------------------------------------------------------------------
@@ -67,13 +90,25 @@ if zone_sel != "Tümü":
     f = f[f["zone_name"] == zone_sel]
 
 st.sidebar.markdown("---")
+st.sidebar.download_button(
+    "📥 Filtreli Veriyi İndir (CSV)",
+    data=f.to_csv(index=False).encode("utf-8"),
+    file_name="turkiye_deprem_filtreli.csv",
+    mime="text/csv",
+    use_container_width=True,
+)
 st.sidebar.caption("Veri: USGS ANSS ComCat · Faylar: GEM Global Active Faults")
 
 # --------------------------------------------------------------------------
 # Başlık + KPI
 # --------------------------------------------------------------------------
-st.title("Türkiye Deprem Örüntü Madenciliği")
-st.caption(f"{summary['period']} · {summary['n_events']:,} deprem · Türkiye ve çevresi")
+st.markdown(
+    f"""<div class="hero-box">
+        <h1>🌍 Türkiye Deprem Örüntü Madenciliği</h1>
+        <p>{summary['period']} · {summary['n_events']:,} deprem · HDBSCAN · ST-DBSCAN · Apriori · Omori–Utsu · Gözetimli ML & Anomali Tespiti</p>
+    </div>""",
+    unsafe_allow_html=True,
+)
 
 k = st.columns(5)
 k[0].metric("Seçili olay", f"{len(f):,}")
@@ -83,28 +118,47 @@ k[3].metric("Artçı/öncü oranı", f"%{100 * (f['event_role'].isin(['Artçı',
 k[4].metric("Faya ≤10 km", f"%{100 * (f['fault_dist_km'] <= 10).mean():.0f}" if len(f) else "-")
 
 tabs = st.tabs(["🗺️ Harita", "📈 Gutenberg-Richter", "🔁 Artçı Tahmini (Omori)",
-                "🧩 Deprem Sekansları", "🔗 Zon İlişkileri", "🤖 ML & Doğrulama", "📊 Keşifsel Analiz"])
+                "🧩 Deprem Sekansları", "🔗 Zon İlişkileri", "🤖 ML & Doğrulama",
+                "🎯 Artçı Riski Hesaplayıcı", "🔴 Canlı Depremler", "📊 Keşifsel Analiz"])
 
 # --------------------------------------------------------------------------
-# 1) Harita
+# 1) Harita (2B + 3B Derinlik Görünümü)
 # --------------------------------------------------------------------------
 with tabs[0]:
-    c1, c2 = st.columns([3, 1])
+    c1, c2 = st.columns([3.2, 1])
+    view_mode = c2.radio("Görünüm", ["2B Harita", "3B Derinlik Kesiti"], horizontal=True)
     color_by = c2.radio("Renklendirme", ["Derinlik", "Olay rolü", "Sismik zon", "Yıl"])
-    max_pts = c2.number_input("Maks. nokta", 1000, 100000, 25000, 1000)
+    max_pts = c2.number_input("Maks. nokta", 1000, 100000, 15000 if view_mode == "3B Derinlik Kesiti" else 25000, 1000)
     show = f.nlargest(int(max_pts), "mag") if len(f) > max_pts else f
     col = {"Derinlik": "depth", "Olay rolü": "event_role", "Sismik zon": "zone_name", "Yıl": "year"}[color_by]
-    fig = px.scatter_map(show.sort_values("mag"), lat="latitude", lon="longitude", color=col,
-                         size=np.clip(2.0 ** (show.sort_values("mag")["mag"] - 2), 1, 80),
-                         hover_name="place",
-                         hover_data={"mag": ":.1f", "depth": ":.0f", "time": True, "latitude": False,
-                                     "longitude": False},
-                         color_continuous_scale="Viridis_r", zoom=4.8, center=dict(lat=38.8, lon=35),
-                         height=650, map_style="carto-positron", opacity=0.7)
-    fig.update_layout(margin=dict(l=0, r=0, t=0, b=0))
+    show_s = show.sort_values("mag")
+    if view_mode == "2B Harita":
+        fig = px.scatter_map(show_s, lat="latitude", lon="longitude", color=col,
+                             size=np.clip(2.0 ** (show_s["mag"] - 2), 1, 80),
+                             hover_name="place",
+                             hover_data={"mag": ":.1f", "depth": ":.0f", "time": True, "latitude": False,
+                                         "longitude": False},
+                             color_continuous_scale="Viridis_r", zoom=4.8, center=dict(lat=38.8, lon=35),
+                             height=640, map_style="carto-positron", opacity=0.72)
+        fig.update_layout(margin=dict(l=0, r=0, t=0, b=0))
+    else:
+        fig = px.scatter_3d(show_s, x="longitude", y="latitude", z=-show_s["depth"], color=col,
+                            size=np.clip(1.8 ** (show_s["mag"] - 2), 2, 35),
+                            hover_name="place",
+                            hover_data={"mag": ":.1f", "depth": ":.1f"},
+                            color_continuous_scale="Viridis_r", height=640, opacity=0.75,
+                            labels={"longitude": "Boylam (°)", "latitude": "Enlem (°)", "z": "Derinlik (-km)"})
+        fig.update_layout(margin=dict(l=0, r=0, t=10, b=0),
+                          scene=dict(aspectratio=dict(x=1.8, y=1.0, z=0.6)))
     c1.plotly_chart(fig, width="stretch")
-    c2.markdown("**Hazır haritalar**")
-    c2.caption("`reports/maps/` klasöründe zaman animasyonlu ve ısı haritalı HTML haritalar bulunur.")
+    c2.markdown("---")
+    c2.markdown("**Etkileşimli HTML Haritalar**")
+    for label, fname in (("⏱️ Zaman Animasyonu", "zaman_animasyonu.html"),
+                         ("🔥 Isı Haritası & Zonlar", "isi_haritasi_ve_zonlar.html")):
+        mp_file = C.MAPS_DIR / fname
+        if mp_file.exists():
+            c2.download_button(label, data=mp_file.read_bytes(), file_name=fname,
+                               mime="text/html", use_container_width=True)
 
 # --------------------------------------------------------------------------
 # 2) Gutenberg-Richter
@@ -242,7 +296,23 @@ with tabs[4]:
     sig = trig[trig["q_value"] < 0.05].sort_values("lift", ascending=False)
     c2.dataframe(sig[["trigger_zone", "target_zone", "n_triggers", "hits", "p_observed", "p_baseline", "lift",
                       "q_value"]].round(3), width="stretch", hide_index=True, height=420)
-    st.subheader("Sismik zonlar")
+    st.subheader("Sismik Zon Karşılaştırması")
+    default_zones = zones["name"].head(5).tolist()
+    cmp_zones = st.multiselect("Karşılaştırılacak zonlar", zones["name"].tolist(), default=default_zones)
+    if cmp_zones:
+        zsub = zones[zones["name"].isin(cmp_zones)]
+        zc1, zc2 = st.columns(2)
+        zc1.plotly_chart(px.bar(zsub, x="name", y="mean_depth", color="max_mag",
+                                color_continuous_scale="Turbo",
+                                title="Ortalama Derinlik (km) & Maks. Büyüklük",
+                                labels={"name": "Zon", "mean_depth": "Ort. Derinlik (km)", "max_mag": "Maks M"}),
+                         width="stretch")
+        zc2.plotly_chart(px.bar(zsub, x="name", y="near_fault_pct", color="b_value",
+                                color_continuous_scale="Viridis",
+                                title="Aktif Faya ≤10 km Oranı (%) & b-Değeri",
+                                labels={"name": "Zon", "near_fault_pct": "Faya ≤10 km (%)", "b_value": "b"}),
+                         width="stretch")
+    st.subheader("Tüm Sismik Zonlar")
     st.dataframe(zones.round(2), width="stretch", hide_index=True)
 
 # --------------------------------------------------------------------------
@@ -284,9 +354,117 @@ with tabs[5]:
         st.plotly_chart(fig, width="stretch")
 
 # --------------------------------------------------------------------------
-# 7) Keşifsel analiz
+# 7) Artçı Riski Hesaplayıcı (Canlı ML Tahmini)
 # --------------------------------------------------------------------------
 with tabs[6]:
+    st.markdown("**İnteraktif 30 Günlük Büyük Artçı Riski Hesaplayıcı:** Eğitilmiş model (`Extra Trees`) ile "
+                "bir ana şokun ardından ilk 24 saatteki gözlemleri girerek önümüzdeki 1–30 günde "
+                "**M ≥ 4.3 artçı olma olasılığını** ve her özniteliğin skora katkısını inceleyin.")
+    if not C.AFTERSHOCK_MODEL_FILE.exists():
+        st.warning("Kayıtlı model bulunamadı. Önce `python -m src.pipeline` çalıştırın.")
+    else:
+        bundle = M.load_model_bundle(C.AFTERSHOCK_MODEL_FILE)
+        med = bundle["medians"]
+
+        presets = {
+            "Özel Senaryo": dict(mag=5.8, depth=float(round(med["depth"], 1)), fd=float(round(med["fault_dist_km"], 1)),
+                                 lat=38.5, lon=35.0, loc=int(med["local_rate_1y"]), n24=2, m24=4.7, nf=0),
+            "2023 Kahramanmaraş (M7.8)": dict(mag=7.8, depth=10.0, fd=2.0, lat=37.2, lon=37.0, loc=6, n24=35, m24=7.5, nf=0),
+            "2020 Sisam / İzmir (M7.0)": dict(mag=7.0, depth=21.0, fd=5.0, lat=37.9, lon=26.8, loc=12, n24=8, m24=5.1, nf=1),
+            "Orta Şiddetli Ege (M5.0)": dict(mag=5.0, depth=12.0, fd=6.0, lat=38.6, lon=27.2, loc=15, n24=1, m24=4.3, nf=2),
+        }
+        preset_name = st.segmented_control("Hazır senaryo seç", list(presets.keys()), default="Özel Senaryo")
+        p = presets[preset_name or "Özel Senaryo"]
+
+        c1, c2, c3 = st.columns(3)
+        main_mag = c1.slider("Ana şok büyüklüğü (M)", 4.3, 8.0, p["mag"], 0.1)
+        depth = c1.slider("Derinlik (km)", 1.0, 120.0, p["depth"], 1.0)
+        fault_dist = c1.slider("En yakın aktif faya uzaklık (km)", 0.0, 100.0, p["fd"], 1.0)
+
+        lat = c2.slider("Enlem (°K)", 34.0, 43.0, p["lat"], 0.1)
+        lon = c2.slider("Boylam (°D)", 25.0, 45.0, p["lon"], 0.1)
+        local_1y = c2.slider("Son 1 yılda 100 km içinde M≥4.3 sayısı", 0, 50, p["loc"])
+
+        n_24h = c3.slider("İlk 24 saatte M≥4.3 artçı sayısı", 0, 40, p["n24"])
+        max_24h = c3.slider("İlk 24 saatte en büyük artçı (M)", 0.0, 7.5, p["m24"] if n_24h > 0 else 0.0, 0.1)
+        n_fore = c3.slider("Son 7 gündeki öncü (M≥4.3) sayısı", 0, 15, p["nf"])
+
+        e_24h_log = float(np.log10(max(n_24h, 1) * (10 ** (1.5 * max_24h + 4.8)) + 1.0)) if n_24h > 0 and max_24h > 0 else 0.0
+        out = M.predict_aftershock_risk(bundle, dict(
+            main_mag=main_mag, depth=depth, fault_dist_km=fault_dist,
+            latitude=lat, longitude=lon, n_after_24h=n_24h, max_after_24h=max_24h,
+            energy_24h_log=e_24h_log, n_fore_7d=n_fore, local_rate_1y=local_1y,
+        ))
+        r1, r2 = st.columns([1.1, 1.9])
+        gauge = go.Figure(go.Indicator(
+            mode="gauge+number",
+            value=round(100 * out["probability"], 1),
+            number={"suffix": "%"},
+            title={"text": f"30 Günlük M≥4.3 Riski ({out['risk_tier']})"},
+            gauge={
+                "axis": {"range": [0, 100]},
+                "bar": {"color": "#c0392b" if out["probability"] >= 0.55 else ("#e67e22" if out["probability"] >= 0.25 else "#16a085")},
+                "steps": [
+                    {"range": [0, 25], "color": "#e8f8f5"},
+                    {"range": [25, 55], "color": "#fef5e7"},
+                    {"range": [55, 100], "color": "#fdedec"},
+                ],
+            },
+        ))
+        gauge.update_layout(height=300, margin=dict(l=20, r=20, t=50, b=10))
+        r1.plotly_chart(gauge, width="stretch")
+        r1.caption(f"Model: {bundle['model_name']} · Test ROC-AUC: {bundle['test_roc_auc']:.3f} · PR-AUC: {bundle['test_pr_auc']:.3f}")
+
+        cdf = out["contributions"].head(8).sort_values("delta_prob")
+        cdf["yön"] = np.where(cdf["delta_prob"] >= 0, "Riski artırır", "Riski azaltır")
+        fig = px.bar(cdf, x="delta_prob", y="feature", color="yön", orientation="h",
+                     color_discrete_map={"Riski artırır": "#c0392b", "Riski azaltır": "#16a085"},
+                     title="Özniteliklerin Bu Senaryoya Katkısı (Medyana Göre Δ Olasılık)",
+                     labels={"delta_prob": "Olasılık Farkı", "feature": "Öznitelik"})
+        fig.update_layout(height=340)
+        r2.plotly_chart(fig, width="stretch")
+
+# --------------------------------------------------------------------------
+# 8) Canlı Depremler (USGS Son N Gün)
+# --------------------------------------------------------------------------
+with tabs[7]:
+    st.markdown("**USGS FDSN Canlı Akış:** Türkiye ve yakın çevresindeki güncel depremleri USGS sunucusundan anlık çeker.")
+    c1, c2, c3 = st.columns([1, 1, 2])
+    live_days = c1.selectbox("Zaman aralığı (gün)", [7, 14, 30, 60], index=2)
+    live_mag = c2.slider("Min. büyüklük", 2.5, 5.0, 3.0, 0.5, key="live_mag")
+    if c3.button("🔄 USGS'den Güncel Veriyi Çek", type="primary"):
+        with st.spinner("USGS canlı verisi çekiliyor..."):
+            try:
+                live_df = LF.fetch_recent_earthquakes(days=live_days, min_mag=live_mag)
+                st.session_state["live_df"] = live_df
+            except Exception as exc:
+                st.error(f"USGS bağlantısı kurulamadı: {exc}")
+    if "live_df" in st.session_state:
+        ldf = st.session_state["live_df"]
+        if ldf.empty:
+            st.info("Seçili aralıkta kayıt bulunamadı.")
+        else:
+            lk = st.columns(4)
+            lk[0].metric("Güncel olay", f"{len(ldf)}")
+            lk[1].metric("En büyük", f"M{ldf['mag'].max():.1f}")
+            lk[2].metric("Ort. derinlik", f"{ldf['depth'].mean():.1f} km")
+            lk[3].metric("Faya ≤10 km", f"%{100 * (ldf['fault_dist_km'] <= 10).mean():.0f}")
+            fig = px.scatter_map(ldf, lat="latitude", lon="longitude", color="mag",
+                                 size=np.clip(2.2 ** (ldf["mag"] - 2), 3, 60),
+                                 hover_name="place",
+                                 hover_data={"mag": ":.1f", "depth": ":.0f", "nearest_city": True,
+                                             "fault_dist_km": ":.1f"},
+                                 color_continuous_scale="Turbo", zoom=4.8,
+                                 center=dict(lat=38.8, lon=35), height=500, map_style="carto-positron")
+            fig.update_layout(margin=dict(l=0, r=0, t=0, b=0))
+            st.plotly_chart(fig, width="stretch")
+            st.dataframe(ldf[["time", "mag", "depth", "nearest_city", "fault_dist_km", "place"]].round(2),
+                         width="stretch", hide_index=True)
+
+# --------------------------------------------------------------------------
+# 9) Keşifsel analiz
+# --------------------------------------------------------------------------
+with tabs[8]:
     c1, c2 = st.columns(2)
     yearly = f.groupby(["year", "event_role"]).size().reset_index(name="n")
     c1.plotly_chart(px.bar(yearly, x="year", y="n", color="event_role", title="Yıllık olay sayısı"),
